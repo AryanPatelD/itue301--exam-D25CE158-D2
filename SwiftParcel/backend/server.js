@@ -7,6 +7,7 @@ import authRoutes from './routes/authRoutes.js'
 import hubRoutes from './routes/hubRoutes.js'
 import parcelRoutes from './routes/parcelRoutes.js'
 import connectDB from './config/db.js'
+import { registerNotificationListener } from './listeners/notificationListener.js'
 import errorHandler from './middleware/errorHandler.js'
 import notFound from './middleware/notFound.js'
 import requestLogger from './middleware/requestLogger.js'
@@ -30,6 +31,7 @@ async function startServer() {
   }
 
   await connectDB()
+  registerNotificationListener()
   const port = process.env.PORT || 5000
   app.listen(port, () => {
     console.log(`SwiftParcel API listening on port ${port}`)

@@ -1,7 +1,9 @@
 import { randomInt } from 'node:crypto'
 import mongoose from 'mongoose'
+import Customer from '../models/Customer.js'
 import Hub from '../models/Hub.js'
 import Parcel from '../models/Parcel.js'
+import parcelEvents from '../events/parcelEvents.js'
 import asyncHandler from '../utils/asyncHandler.js'
 import httpError from '../utils/httpError.js'
 
@@ -31,6 +33,11 @@ export const createParcel = asyncHandler(async (req, res) => {
     throw httpError(400, 'The selected origin hub is not operational.')
   }
 
+  const customer = await Customer.findById(req.user.id).select('email')
+  if (!customer) {
+    throw httpError(401, 'Authenticated customer was not found.')
+  }
+
   const standardCharge = 50 + 20 * weightKg
   const charge = Math.round(
     serviceType === 'express' ? standardCharge * 1.5 : standardCharge
@@ -44,6 +51,11 @@ export const createParcel = asyncHandler(async (req, res) => {
     weightKg,
     serviceType,
     charge
+  })
+  parcelEvents.emit('parcel-booked', {
+    trackingId: parcel.trackingId,
+    destinationCity: parcel.destinationCity,
+    customerEmail: customer.email
   })
   await parcel.populate('originHubId', 'name city')
 

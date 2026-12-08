@@ -1,4 +1,6 @@
+import axios from 'axios'
 import { useAuth } from '../context/AuthContext'
+import api from '../services/api.js'
 import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 
@@ -7,14 +9,63 @@ const EMAIL_PATTERN = String.raw`^[A-Za-z0-9._%+\x2d]+@(?:[A-Za-z0-9](?:[A-Za-z0
 function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState('customer')
+  const [isRegistering, setIsRegistering] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
-  const handleLogin = (e) => {
-    e.preventDefault()
-    login({ email, role })
-    navigate(role === 'agent' ? '/agent' : '/book')
+  const changeMode = (registering) => {
+    setIsRegistering(registering)
+    setError('')
+    setNotice('')
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+
+    try {
+      if (isRegistering) {
+        const response = await api.post('/api/v1/auth/register', {
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim()
+        })
+
+        if (response.data?.success !== true) {
+          throw new Error('Unable to create your account. Please try again.')
+        }
+
+        setIsRegistering(false)
+        setNotice('Account created. Sign in with your new credentials.')
+        return
+      }
+
+      const auth = await login({ email, password })
+      navigate(auth.role === 'agent' ? '/agent' : '/book', { replace: true })
+    } catch (requestError) {
+      const serverMessage = axios.isAxiosError(requestError)
+        ? requestError.response?.data?.message
+        : requestError instanceof Error
+          ? requestError.message
+          : null
+      setError(
+        typeof serverMessage === 'string'
+          ? serverMessage
+          : isRegistering
+            ? 'Unable to create your account. Please try again.'
+            : 'Unable to sign in. Check your credentials and try again.'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -33,11 +84,27 @@ function LoginPage() {
       </div>
       <div className="panel login-panel">
         <p className="eyebrow">WELCOME TO SWIFTPARCEL</p>
-        <h2>Sign in to continue</h2>
+        <h2>{isRegistering ? 'Create your account' : 'Sign in to continue'}</h2>
         <p className="muted">
-          Task 1 demo sign-in. Credentials are not sent to a server.
+          {isRegistering
+            ? 'Register as a customer to start booking and tracking parcels.'
+            : 'Sign in with a registered SwiftParcel customer or agent account.'}
         </p>
-        <form className="form-stack" onSubmit={handleLogin}>
+        {notice && <p className="notice notice-success" role="status">{notice}</p>}
+        <form className="form-stack" onSubmit={handleSubmit}>
+          {isRegistering && (
+            <label className="field">
+              <span>Full name</span>
+              <input
+                autoComplete="name"
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Your full name"
+                required
+              />
+            </label>
+          )}
           <label className="field">
             <span>Email address</span>
             <input
@@ -51,30 +118,62 @@ function LoginPage() {
               required
             />
           </label>
+          {isRegistering && (
+            <label className="field">
+              <span>Phone number</span>
+              <input
+                autoComplete="tel"
+                inputMode="tel"
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="Your phone number"
+                required
+              />
+            </label>
+          )}
           <label className="field">
-            <span>Password</span>
+            <span>
+              {isRegistering ? 'Password (at least 8 characters)' : 'Password'}
+            </span>
             <input
-              autoComplete="current-password"
+              autoComplete={isRegistering ? 'new-password' : 'current-password'}
               type="password"
+              minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter any demo password"
+              placeholder="Enter your password"
               required
             />
           </label>
-          <label className="field">
-            <span>Demo account role</span>
-            <select value={role} onChange={(event) => setRole(event.target.value)}>
-              <option value="customer">Customer</option>
-              <option value="agent">Delivery agent</option>
-            </select>
-          </label>
-          <button className="button button-primary button-wide" type="submit">
-            Sign in
+          <button
+            className="button button-primary button-wide"
+            type="submit"
+            disabled={submitting}
+          >
+            {submitting
+              ? isRegistering
+                ? 'Creating account...'
+                : 'Signing in...'
+              : isRegistering
+                ? 'Create account'
+                : 'Sign in'}
           </button>
+          {error && <p className="notice notice-error" role="alert">{error}</p>}
         </form>
+        <p className="account-switch">
+          {isRegistering ? 'Already have an account?' : 'New to SwiftParcel?'}
+          <button
+            className="text-button"
+            type="button"
+            disabled={submitting}
+            onClick={() => changeMode(!isRegistering)}
+          >
+            {isRegistering ? 'Sign in' : 'Create an account'}
+          </button>
+        </p>
         <p className="demo-note">
-          Choose “Delivery agent” to preview the role-protected agent route.
+          New accounts are customers. Agent access is assigned by the server.
         </p>
       </div>
     </section>

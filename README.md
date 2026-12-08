@@ -6,6 +6,38 @@ Build a full-stack courier booking and parcel tracking platform named **SwiftPar
 
 The application allows customers to register, log in, book parcels, calculate courier charges, and track their parcels. Delivery agents can update parcel statuses and manage hub operations. The system must also demonstrate caching, lazy loading, JWT authentication, middleware, and asynchronous event-driven processing.
 
+### Install and run locally
+
+Prerequisites: Node.js/npm and a running MongoDB instance.
+
+Backend terminal:
+
+```powershell
+cd SwiftParcel\backend
+npm install
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Set MONGO_URI and a private JWT_SECRET in .env.
+# Optionally set SEED_AGENT_EMAIL and SEED_AGENT_PASSWORD for agent access.
+npm run seed
+npm start
+```
+
+Frontend terminal:
+
+```powershell
+cd SwiftParcel\frontend
+npm install
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Set VITE_API_URL to the backend origin, normally http://localhost:5000.
+npm run dev
+```
+
+At `/`, choose **Create an account** to register as a customer, then sign in
+with the new credentials. Registration saves the customer through the backend
+API and MongoDB. Existing or seeded agent accounts use the same sign-in form;
+their role comes from the API and cannot be selected in the frontend. For a
+production build, run `npm run build` from `SwiftParcel\frontend`.
+
 ## 1. Mandatory Technology Stack
 
 ### Frontend
@@ -35,45 +67,27 @@ The application allows customers to register, log in, book parcels, calculate co
 - MongoDB with Mongoose ODM
 
 ### Testing
-- Postman or Thunder Client
+- Postman/Newman or Thunder Client
 - MongoDB Compass
 
 ## 2. Project Structure
 
-Create the following structure:
+Repository layout:
 
 ```text
-SwiftParcel/
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── context/
-│   │   ├── services/
-│   │   ├── routes/
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   ├── .env.example
-│   └── package.json
-│
-├── backend/
-│   ├── config/
-│   ├── models/
-│   ├── controllers/
-│   ├── routes/
-│   ├── middleware/
-│   ├── events/
-│   ├── listeners/
-│   ├── utils/
-│   ├── server.js
-│   ├── .env.example
-│   └── package.json
-│
-├── screenshots/
+repository/
 ├── README.md
-└── .gitignore
+├── .gitignore
+└── SwiftParcel/
+    ├── frontend/
+    ├── backend/
+    └── screenshots/
+        └── .gitkeep
 ```
+
+The source is under `SwiftParcel/`; the canonical README and `.gitignore` are
+at the repository root. The screenshots directory is present but empty apart
+from its placeholder; no screenshot evidence is claimed.
 
 ## 3. Database Entities
 
@@ -145,6 +159,8 @@ Requirements:
 - `/agent` → lazy-loaded AgentPanel, agent role only.
 - Use Link for navigation.
 - Implement AuthContext with customer, token and role.
+- Login uses the API-issued token and role; the client does not choose or invent
+  an authenticated role.
 - Implement login() and logout().
 - Use controlled inputs in BookParcelPage.
 - Calculate estimated charges during render.
@@ -183,13 +199,15 @@ baseline uses a static AgentPanel import; the lazy build uses `React.lazy()`.
 
 | Build | Main JavaScript bundle | Separate AgentPanel chunk |
 |---|---:|---:|
-| Before lazy loading (eager import) | 253.13 kB (84.84 kB gzip) | Included in main bundle |
-| After lazy loading | 253.91 kB (85.24 kB gzip) | 1.25 kB (0.50 kB gzip) |
+| Before lazy loading (eager import) | 255.40 kB (85.27 kB gzip) | Included in main bundle |
+| After lazy loading | 256.03 kB (85.78 kB gzip) | 1.25 kB (0.50 kB gzip) |
 
 This measurement creates a separate AgentPanel chunk, but the main bundle is
 slightly larger in this small example because the split component is small and
-lazy-loading adds runtime code. Bundle results should be compared from actual
-build output rather than assuming lazy loading always reduces the main bundle.
+lazy-loading adds runtime code. The eager and lazy builds used the same source
+snapshot and settings, changing only the AgentPanel import. Bundle results
+should be compared from actual build output rather than assuming lazy loading
+always reduces the main bundle.
 
 ### Capturing lazy-loading evidence
 
@@ -198,7 +216,7 @@ build output rather than assuming lazy loading always reduces the main bundle.
 2. Run `npm run dev`, open the app in a browser, and open DevTools **Network**.
    Enable **Preserve log**, **Disable cache**, and select **Slow 3G** throttling.
 3. Clear the Network log, load the customer-facing page, and confirm there is
-   no `AgentPanel-*.js` request. Sign in with the demo agent role and open
+   no `AgentPanel-*.js` request. Sign in with a seeded agent account and open
    `/agent`; the AgentPanel chunk should then appear in the Network requests.
    Capture the Network panel with the route and chunk request visible.
 
@@ -206,16 +224,16 @@ build output rather than assuming lazy loading always reduces the main bundle.
 
 Implement these endpoints:
 
-| Method | Endpoint |
-|---|---|
-| POST | /api/v1/auth/register |
-| POST | /api/v1/auth/login |
-| GET | /api/v1/hubs |
-| PATCH | /api/v1/hubs/:id |
-| POST | /api/v1/parcels |
-| GET | /api/v1/parcels/my |
-| PATCH | /api/v1/parcels/:id/cancel |
-| PATCH | /api/v1/parcels/:id/status |
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | /api/v1/auth/register | Public |
+| POST | /api/v1/auth/login | Public |
+| GET | /api/v1/hubs | Public |
+| PATCH | /api/v1/hubs/:id | Agent |
+| POST | /api/v1/parcels | Customer |
+| GET | /api/v1/parcels/my | Customer |
+| PATCH | /api/v1/parcels/:id/cancel | Authenticated owner |
+| PATCH | /api/v1/parcels/:id/status | Agent |
 
 Implement middleware in separate files:
 - requestLogger
@@ -490,36 +508,82 @@ authorization, owner cancellation, invalid transitions, and error responses.
 ## 9. Task 5: Caching and Event-Driven Processing
 
 ### Caching
-- Use node-cache.
-- Cache GET /api/v1/hubs for 60 seconds.
-- Cache key: hubs:all.
-- Add X-Cache header with HIT or MISS.
-- Invalidate cache after PATCH /api/v1/hubs/:id.
+- `config/cache.js` exports one shared `node-cache` instance with a 60-second
+  TTL. `GET /api/v1/hubs` caches the MongoDB result under `hubs:all` and returns
+  `X-Cache: MISS` or `X-Cache: HIT`.
+- A successful agent `PATCH /api/v1/hubs/:id` deletes `hubs:all`; the next hub
+  GET reads the updated MongoDB data and reports `MISS`.
 
 ### Performance measurement
-Record three MISS and three HIT response times.
-Calculate averages and document the results.
+The collection
+[includes three invalidation/MISS pairs and three HIT requests](./SwiftParcel/backend/postman/SwiftParcel-Task3.postman_collection.json).
+Each MISS assertion checks both the `X-Cache` header and the updated hub name.
+These response times were captured by running the Postman collection with
+Newman against the local API and an isolated MongoDB test database:
+
+| Request | Run 1 | Run 2 | Run 3 | Average |
+| --- | ---: | ---: | ---: | ---: |
+| MISS | 3 ms | 3 ms | 3 ms | 3.00 ms |
+| HIT | 3 ms | 2 ms | 2 ms | 2.33 ms |
+
+In this local sample, cache hits averaged about 0.67 ms faster; three samples
+are limited and timings vary with machine load and environment.
+
+To reproduce with Postman Desktop, import the collection, set `baseUrl` and the
+seed-agent credentials, then run the collection in order. The collection logs
+each `pm.response.responseTime` to the Postman Console and asserts each cache
+result; use the Runner's results and the Console output as timing evidence.
 
 ### Event-driven processing
-Create:
-- events/parcelEvents.js
-- listeners/notificationListener.js
+`events/parcelEvents.js` exports one shared instance of a custom
+`EventEmitter` subclass. After the parcel is saved, the booking controller
+emits `parcel-booked` with its tracking ID, destination city, and the email
+loaded from the authenticated customer's database record. `server.js`
+registers the listener once at startup. The listener simulates an SMS with a
+two-second delay, logs timestamped start/done messages, and catches errors so
+they do not become unhandled rejections or crash the server.
 
-Requirements:
-- Create a custom class extending EventEmitter.
-- Export one shared instance.
-- Emit parcel-booked after successful parcel creation.
-- Include trackingId, destinationCity and customer email.
-- Simulate SMS notification with a two-second delay.
-- Log [NOTIFY] start and [NOTIFY] done with timestamps.
-- Catch listener errors.
-- Do not delay the API's 201 response until notification completion.
+Captured API and notification output (the API returns before the notification
+finishes):
+
+```text
+[NOTIFY] start 2026-12-08T10:06:27.723Z trackingId=SP1796724387720904913 destinationCity=Pune
+[POST] [/api/v1/parcels] [201] [13.54 ms]
+[NOTIFY] done 2026-12-08T10:06:29.730Z trackingId=SP1796724387720904913
+```
+
+For final report evidence, start the backend in a terminal and run the booking
+request from the Postman collection. Capture the terminal while it shows the
+`[POST]` 201 log between `[NOTIFY] start` and `[NOTIFY] done`; capture the
+collection Runner results separately for the response-time table.
 
 ### Scaling analysis
-Explain what happens when three backend instances run behind a load balancer.
-Discuss why node-cache and in-process EventEmitter are not shared.
-Suggest Redis for distributed caching and a message broker/queue such as RabbitMQ for distributed background processing.
-Relate this to stateless service design.
+With three backend instances, each process has its own `node-cache`, so a hub update on one instance can leave stale cache entries on the others.
+An in-process `EventEmitter` is also local: another instance cannot receive its event, and work can be lost if the emitting process exits.
+Use Redis for shared caching and RabbitMQ (or another distributed message queue) for reliable notification processing across instances.
+Keeping API instances stateless lets the load balancer route requests to any instance; shared state and background work belong in external services.
+
+### Viva notes
+- **node-cache and TTL:** Stores hub data in the current process's memory; a 60-second time-to-live expires old entries automatically.
+- **Cache invalidation:** Deleting `hubs:all` after a successful update prevents later requests from serving stale hub details.
+- **EventEmitter and async work:** The booking controller emits an event after saving. The listener starts the two-second simulation without making the HTTP handler await it.
+- **Stateless scaling:** Per-process memory is not shared across instances; Redis and a distributed queue provide shared cache and background delivery.
+
+### Latest audit verification
+
+- The Postman collection completed **31 requests with 0 failures** against a
+  dedicated local test database. It covered all eight endpoints, authorization,
+  validation, booking, cancellation, status progression, and cache invalidation.
+- The browser integration flow authenticated customer and agent accounts,
+  booked an API-backed parcel, fetched and filtered parcels, and cancelled
+  without refetching. The successful flow had no browser JavaScript or page
+  errors; simulated 500 and 401 responses displayed the required error and
+  logout behavior.
+- MongoDB inspection found exactly `customers`, `hubs`, and `parcels`, three
+  seeded hubs (one non-operational), the parcel compound index, and a
+  3600-second JWT lifetime.
+- The screenshots directory currently contains only its placeholder. No
+  screenshots are included or claimed as evidence.
 
 ## 10. Environment Variables
 
@@ -527,11 +591,15 @@ Backend:
 MONGO_URI=
 JWT_SECRET=
 PORT=5000
+SEED_AGENT_EMAIL= (optional)
+SEED_AGENT_PASSWORD= (optional)
+SEED_AGENT_PHONE= (optional)
 
 Frontend:
 VITE_API_URL=http://localhost:5000
 
-Never commit actual .env files.
+The backend `.env` is required for startup; the frontend `.env` is optional
+when the default API origin is used. Never commit actual `.env` files.
 
 ## 11. README Documentation Requirements
 

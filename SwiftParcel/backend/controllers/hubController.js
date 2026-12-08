@@ -1,14 +1,30 @@
 import mongoose from 'mongoose'
 import Hub from '../models/Hub.js'
+import cache, { HUBS_CACHE_KEY } from '../config/cache.js'
 import asyncHandler from '../utils/asyncHandler.js'
 import httpError from '../utils/httpError.js'
 
 export const getHubs = asyncHandler(async (req, res) => {
-  const hubs = await Hub.find().sort({ name: 1 })
-  return res.status(200).json({
-    success: true,
-    data: { hubs }
-  })
+  const cachedHubs = cache.get(HUBS_CACHE_KEY)
+  if (cachedHubs) {
+    return res
+      .set('X-Cache', 'HIT')
+      .status(200)
+      .json({
+        success: true,
+        data: { hubs: cachedHubs }
+      })
+  }
+
+  const hubs = await Hub.find().sort({ name: 1 }).lean()
+  cache.set(HUBS_CACHE_KEY, hubs)
+  return res
+    .set('X-Cache', 'MISS')
+    .status(200)
+    .json({
+      success: true,
+      data: { hubs }
+    })
 })
 
 export const updateHub = asyncHandler(async (req, res) => {
@@ -33,6 +49,8 @@ export const updateHub = asyncHandler(async (req, res) => {
   if (!hub) {
     throw httpError(404, 'Hub not found.')
   }
+
+  cache.del(HUBS_CACHE_KEY)
 
   return res.status(200).json({
     success: true,

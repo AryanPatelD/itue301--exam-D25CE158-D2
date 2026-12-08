@@ -1,22 +1,45 @@
-import { createContext, useContext, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState
+} from 'react'
+import api from '../services/api.js'
 
-const STORAGE_KEY = 'swiftparcel-demo-auth'
+const STORAGE_KEY = 'swiftparcel-auth'
+const LEGACY_STORAGE_KEY = 'swiftparcel-demo-auth'
 const AuthContext = createContext(null)
 
 function readStoredAuth() {
+  localStorage.removeItem(LEGACY_STORAGE_KEY)
   const storedAuth = localStorage.getItem(STORAGE_KEY)
   if (!storedAuth) {
     return { customer: null, token: null, role: null }
   }
 
-  const auth = JSON.parse(storedAuth)
+  let auth
+  try {
+    auth = JSON.parse(storedAuth)
+  } catch {
+    localStorage.removeItem(STORAGE_KEY)
+    return { customer: null, token: null, role: null }
+  }
+
   if (
-    typeof auth.token === 'string' &&
+    typeof auth?.token === 'string' &&
     auth.token.length > 0 &&
     auth.customer &&
-    (auth.role === 'customer' || auth.role === 'agent')
+    typeof auth.customer === 'object' &&
+    !Array.isArray(auth.customer) &&
+    typeof auth.customer.role === 'string' &&
+    auth.customer.role.length > 0
   ) {
-    return auth
+    return {
+      customer: auth.customer,
+      token: auth.token,
+      role: auth.customer.role
+    }
   }
 
   localStorage.removeItem(STORAGE_KEY)
@@ -26,27 +49,47 @@ function readStoredAuth() {
 export function AuthProvider({ children }) {
   const [auth, setAuth] = useState(readStoredAuth)
 
-  function login({ email, role }) {
-    const nextAuth = {
-      customer: {
-        email,
-        name: email.split('@')[0] || 'SwiftParcel user'
-      },
-      token: `demo-token-${Date.now()}`,
-      role
+  const login = useCallback(async ({ email, password }) => {
+    const response = await api.post('/api/v1/auth/login', {
+      email: email.trim(),
+      password
+    })
+    const loginData = response.data?.data
+
+    if (
+      response.data?.success !== true ||
+      typeof loginData?.token !== 'string' ||
+      !loginData.token ||
+      !loginData.customer ||
+      typeof loginData.customer !== 'object' ||
+      Array.isArray(loginData.customer) ||
+      typeof loginData.customer.role !== 'string'
+    ) {
+      throw new Error('The server returned an invalid login response.')
     }
 
+    const nextAuth = {
+      customer: loginData.customer,
+      token: loginData.token,
+      role: loginData.customer.role
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAuth))
     setAuth(nextAuth)
-  }
+    return nextAuth
+  }, [])
 
-  function logout() {
+  const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY)
     setAuth({ customer: null, token: null, role: null })
-  }
+  }, [])
+
+  const value = useMemo(
+    () => ({ ...auth, login, logout }),
+    [auth, login, logout]
+  )
 
   return (
-    <AuthContext.Provider value={{ ...auth, login, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

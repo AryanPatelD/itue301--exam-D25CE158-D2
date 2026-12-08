@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "SwiftParcel Tasks 3-4 API",
-    "description": "Endpoint, authentication, MongoDB persistence, validation, ownership, and parcel status checks.",
+    "name": "SwiftParcel Tasks 3-5 API",
+    "description": "Endpoint, MongoDB, caching, response-time, authorization, and asynchronous notification checks.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -18,7 +18,13 @@
     { "key": "hubId", "value": "" },
     { "key": "nonOperationalHubId", "value": "" },
     { "key": "statusParcelId", "value": "" },
-    { "key": "cancelParcelId", "value": "" }
+    { "key": "cancelParcelId", "value": "" },
+    { "key": "miss1Ms", "value": "" },
+    { "key": "miss2Ms", "value": "" },
+    { "key": "miss3Ms", "value": "" },
+    { "key": "hit1Ms", "value": "" },
+    { "key": "hit2Ms", "value": "" },
+    { "key": "hit3Ms", "value": "" }
   ],
   "item": [
     {
@@ -373,7 +379,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"isOperational\": true\n}",
+          "raw": "{\n  \"name\": \"Task 5 Cache Update 1\",\n  \"isOperational\": true\n}",
           "options": { "raw": { "language": "json" } }
         },
         "url": "{{baseUrl}}/hubs/{{hubId}}"
@@ -649,6 +655,186 @@
         "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
         "url": "{{baseUrl}}/parcels/{{cancelParcelId}}/cancel"
       }
+    },
+    {
+      "name": "Prepare cache MISS 1",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{agentToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isOperational\": true\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/hubs/{{hubId}}"
+      }
+    },
+    {
+      "name": "Measure hubs MISS 1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hub cache reports MISS 1', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.eql('MISS');",
+              "  const hub = pm.response.json().data.hubs.find((item) => item._id === pm.collectionVariables.get('hubId'));",
+              "  pm.expect(hub.name).to.eql('Task 5 Cache Update 1');",
+              "});",
+              "const time = pm.response.responseTime;",
+              "pm.collectionVariables.set('miss1Ms', time);",
+              "console.log(`[CACHE] MISS Run 1: ${time} ms`);"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/hubs" }
+    },
+    {
+      "name": "Prepare cache MISS 2",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{agentToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Task 5 Cache Update 2\",\n  \"isOperational\": true\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/hubs/{{hubId}}"
+      }
+    },
+    {
+      "name": "Measure hubs MISS 2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hub cache reports MISS 2', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.eql('MISS');",
+              "  const hub = pm.response.json().data.hubs.find((item) => item._id === pm.collectionVariables.get('hubId'));",
+              "  pm.expect(hub.name).to.eql('Task 5 Cache Update 2');",
+              "});",
+              "const time = pm.response.responseTime;",
+              "pm.collectionVariables.set('miss2Ms', time);",
+              "console.log(`[CACHE] MISS Run 2: ${time} ms`);"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/hubs" }
+    },
+    {
+      "name": "Prepare cache MISS 3",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{agentToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Task 5 Cache Update 3\",\n  \"isOperational\": true\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/hubs/{{hubId}}"
+      }
+    },
+    {
+      "name": "Measure hubs MISS 3",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hub cache reports MISS 3', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.eql('MISS');",
+              "  const hub = pm.response.json().data.hubs.find((item) => item._id === pm.collectionVariables.get('hubId'));",
+              "  pm.expect(hub.name).to.eql('Task 5 Cache Update 3');",
+              "});",
+              "const time = pm.response.responseTime;",
+              "pm.collectionVariables.set('miss3Ms', time);",
+              "console.log(`[CACHE] MISS Run 3: ${time} ms`);"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/hubs" }
+    },
+    {
+      "name": "Measure hubs HIT 1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hub cache reports HIT 1', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.eql('HIT');",
+              "});",
+              "const time = pm.response.responseTime;",
+              "pm.collectionVariables.set('hit1Ms', time);",
+              "console.log(`[CACHE] HIT Run 1: ${time} ms`);"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/hubs" }
+    },
+    {
+      "name": "Measure hubs HIT 2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hub cache reports HIT 2', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.eql('HIT');",
+              "});",
+              "const time = pm.response.responseTime;",
+              "pm.collectionVariables.set('hit2Ms', time);",
+              "console.log(`[CACHE] HIT Run 2: ${time} ms`);"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/hubs" }
+    },
+    {
+      "name": "Measure hubs HIT 3",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hub cache reports HIT 3', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.eql('HIT');",
+              "});",
+              "const time = pm.response.responseTime;",
+              "pm.collectionVariables.set('hit3Ms', time);",
+              "console.log(`[CACHE] HIT Run 3: ${time} ms`);"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/hubs" }
     }
   ]
 }

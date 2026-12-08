@@ -1,0 +1,82 @@
+.parcel-card {
+  min-width: 0;
+  padding: 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.parcel-card-heading,
+.parcel-tags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.parcel-tags {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.tracking-id {
+  margin: 0.2rem 0 0;
+  font-size: 1.05rem;
+}
+
+.status-badge,
+.express-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.express-tag {
+  background: #fff2d6;
+  color: #8a5700;
+  letter-spacing: 0.04em;
+}
+
+.parcel-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.4rem 0;
+}
+
+.parcel-details div {
+  min-width: 0;
+}
+
+.parcel-details dt {
+  margin-bottom: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.parcel-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .parcel-card {
+    padding: 1rem;
+  }
+
+  .parcel-card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .parcel-tags {
+    justify-content: flex-start;
+  }
+}

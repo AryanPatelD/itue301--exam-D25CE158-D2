@@ -273,6 +273,16 @@ a {
   background: #fee8e7;
 }
 
+.button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+  transform: none;
+}
+
+.field-error {
+  color: #b42318;
+}
+
 .demo-note,
 .small-note {
   margin: 1.1rem 0 0;
@@ -330,9 +340,31 @@ a {
   line-height: 1.5;
 }
 
+.notice-success {
+  border-color: #b9e5d1;
+  background: #effaf4;
+  color: #176b43;
+}
+
+.notice-error {
+  border-color: #f0c4c4;
+  background: #fff3f2;
+  color: #9c2c24;
+}
+
 .demo-banner {
   margin: 0 0 1.4rem;
   font-size: 0.9rem;
+}
+
+.parcel-controls {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+.filter-field {
+  width: min(100%, 260px);
 }
 
 .page-heading-row {

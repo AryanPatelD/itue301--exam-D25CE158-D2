@@ -8,7 +8,16 @@ const statusColors = {
   cancelled: 'grey'
 }
 
-function ParcelCard({ trackingId, destinationCity, weightKg, serviceType, status, charge, onCancel }) {
+function ParcelCard({
+  trackingId,
+  destinationCity,
+  weightKg,
+  serviceType,
+  status,
+  charge,
+  onCancel,
+  isCancelling = false
+}) {
   const badgeColor = statusColors[status] || 'grey'
 
   return (
@@ -52,9 +61,10 @@ function ParcelCard({ trackingId, destinationCity, weightKg, serviceType, status
         <button
           className="button button-danger"
           onClick={() => onCancel?.(trackingId)}
+          disabled={isCancelling}
           type="button"
         >
-          Cancel parcel
+          {isCancelling ? 'Cancelling...' : 'Cancel parcel'}
         </button>
       )}
     </article>

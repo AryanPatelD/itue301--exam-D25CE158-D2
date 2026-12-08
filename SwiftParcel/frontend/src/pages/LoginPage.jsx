@@ -2,6 +2,8 @@ import { useAuth } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 
+const EMAIL_PATTERN = String.raw`^[A-Za-z0-9._%+\x2d]+@(?:[A-Za-z0-9](?:[A-Za-z0-9\x2d]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$`
+
 function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
@@ -41,6 +43,8 @@ function LoginPage() {
             <input
               autoComplete="email"
               type="email"
+              pattern={EMAIL_PATTERN}
+              title="Enter an address like name@example.com with a valid domain suffix."
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"

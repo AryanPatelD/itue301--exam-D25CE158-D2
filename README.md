@@ -176,6 +176,32 @@ Performance evidence:
 - Show a separate AgentPanel chunk.
 - Capture browser Network tab under Slow 3G.
 
+### Bundle comparison
+
+Measured with the same Task 2 frontend code and Vite build settings. The
+baseline uses a static AgentPanel import; the lazy build uses `React.lazy()`.
+
+| Build | Main JavaScript bundle | Separate AgentPanel chunk |
+|---|---:|---:|
+| Before lazy loading (eager import) | 253.13 kB (84.84 kB gzip) | Included in main bundle |
+| After lazy loading | 253.91 kB (85.24 kB gzip) | 1.25 kB (0.50 kB gzip) |
+
+This measurement creates a separate AgentPanel chunk, but the main bundle is
+slightly larger in this small example because the split component is small and
+lazy-loading adds runtime code. Bundle results should be compared from actual
+build output rather than assuming lazy loading always reduces the main bundle.
+
+### Capturing lazy-loading evidence
+
+1. From `SwiftParcel/frontend`, run `npm run build` and capture the terminal
+   output showing the separate `AgentPanel-*.js` file and its size.
+2. Run `npm run dev`, open the app in a browser, and open DevTools **Network**.
+   Enable **Preserve log**, **Disable cache**, and select **Slow 3G** throttling.
+3. Clear the Network log, load the customer-facing page, and confirm there is
+   no `AgentPanel-*.js` request. Sign in with the demo agent role and open
+   `/agent`; the AgentPanel chunk should then appear in the Network requests.
+   Capture the Network panel with the route and chunk request visible.
+
 ## 7. Task 3: Express REST API and Authentication
 
 Implement these endpoints:
@@ -207,6 +233,150 @@ Also implement:
 - Test APIs using Postman.
 
 Document the Richardson Maturity Model level achieved and justify it in two lines.
+
+### Task 3 setup and Postman tests
+
+The API uses MongoDB at `mongodb://127.0.0.1:27017/swiftparcel` by default.
+From `SwiftParcel/backend`, copy `.env.example` to `.env`, set a private
+`JWT_SECRET`, and optionally set `SEED_AGENT_EMAIL` and
+`SEED_AGENT_PASSWORD` for agent-only requests. Then run:
+
+```powershell
+npm run seed
+npm start
+```
+
+`npm run seed` creates three sample hubs (including a non-operational hub).
+When both agent seed variables are set, it also creates or refreshes that
+agent account. Import
+[the Task 3 Postman collection](./SwiftParcel/backend/postman/SwiftParcel-Task3.postman_collection.json)
+and set its `agentEmail` and `agentPassword` variables to match the seed values.
+Run its requests in order so IDs and tokens are saved automatically.
+
+Base URL: `http://localhost:5000/api/v1`
+
+#### Sample requests and expected responses
+
+Register a customer (a supplied `role` is ignored):
+
+```http
+POST /auth/register
+Content-Type: application/json
+
+{
+  "name": "Asha Patel",
+  "email": "asha@example.com",
+  "password": "ExamplePass123",
+  "phone": "9876543210",
+  "role": "agent"
+}
+```
+
+Expected: `201 Created`, `data.customer.role` is `customer`, and no password
+or password hash is returned.
+
+Login and invalid login:
+
+```http
+POST /auth/login
+Content-Type: application/json
+
+{ "email": "asha@example.com", "password": "ExamplePass123" }
+```
+
+Expected: `200 OK` with `data.token` and public customer details. An incorrect
+password returns `401 Unauthorized` with `{ "success": false, "message": "Invalid email or password." }`.
+
+Public hubs:
+
+```http
+GET /hubs
+```
+
+Expected: `200 OK` with `data.hubs`; each hub includes its MongoDB `_id` and
+`isOperational` flag.
+
+Authentication and authorization checks:
+
+```http
+GET /parcels/my
+```
+
+Without a bearer token, expected: `401 Unauthorized`.
+Using a customer token on `PATCH /hubs/:id` returns `403 Forbidden`; using an
+agent token permits the update.
+
+Book a parcel as a customer:
+
+```http
+POST /parcels
+Authorization: Bearer <customer-token>
+Content-Type: application/json
+
+{
+  "originHubId": "<operational-hub-id>",
+  "destinationCity": "Pune",
+  "weightKg": 2,
+  "serviceType": "express"
+}
+```
+
+Expected: `201 Created` with a server-generated `trackingId`, status `booked`,
+and charge `135`.
+
+List a customer's parcels:
+
+```http
+GET /parcels/my
+Authorization: Bearer <customer-token>
+```
+
+Expected: `200 OK` with the authenticated customer's parcels, newest first.
+
+Cancel a booked parcel as its owner:
+
+```http
+PATCH /parcels/<parcel-id>/cancel
+Authorization: Bearer <owner-token>
+```
+
+Expected: `200 OK` and status `cancelled`. Another customer's token receives
+`403 Forbidden`; a parcel that is no longer `booked` returns `409 Conflict`.
+
+Advance parcel status as an agent:
+
+```http
+PATCH /parcels/<parcel-id>/status
+Authorization: Bearer <agent-token>
+Content-Type: application/json
+
+{ "status": "in-transit" }
+```
+
+Expected: `200 OK` with the updated parcel. Status updates must advance one
+step at a time: `booked` → `in-transit` → `out-for-delivery` → `delivered`.
+Invalid transitions return `409 Conflict`.
+
+#### Authentication and middleware viva notes
+
+- **JWT:** Login signs the user ID and role into a token that expires after one
+  hour. Protected clients send it as `Authorization: Bearer <token>`.
+- **bcrypt:** Registration stores a salted password hash; login verifies the
+  submitted password with `bcrypt.compare()`. The hash is excluded from API
+  responses and normal model queries.
+- **Middleware order:** The request logger is registered first, followed by
+  JSON parsing, CORS, API routers, the structured 404 handler, and finally the
+  global error handler.
+- **requestLogger:** Registers `res.on('finish')`, so it records the final
+  status and elapsed time after the response completes.
+- **authGuard:** Verifies the bearer JWT and attaches only `{ id, role }` to
+  `req.user`; missing, invalid, or expired tokens receive 401.
+- **authorize:** Checks `req.user.role` against the route's allowed roles and
+  returns 403 when a valid user lacks permission.
+
+Richardson Maturity Model: Level 2 — the API uses resource URLs, HTTP methods,
+and meaningful status codes. It does not include hypermedia controls, so it
+does not claim Level 3.
 
 ## 8. Task 4: MongoDB and Mongoose
 

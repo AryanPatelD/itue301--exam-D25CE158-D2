@@ -34,6 +34,7 @@ const parcelSchema = new mongoose.Schema(
     serviceType: {
       type: String,
       enum: ['standard', 'express'],
+      default: 'standard',
       required: true
     },
     charge: {

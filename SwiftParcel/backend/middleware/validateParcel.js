@@ -1,5 +1,6 @@
 export default function validateParcel(req, res, next) {
-  const { destinationCity, weightKg, serviceType } = req.body ?? {}
+  const { destinationCity, weightKg } = req.body ?? {}
+  const serviceType = req.body?.serviceType ?? 'standard'
   const errors = []
 
   if (typeof destinationCity !== 'string' || destinationCity.trim() === '') {
@@ -23,5 +24,6 @@ export default function validateParcel(req, res, next) {
   }
 
   req.body.destinationCity = destinationCity.trim()
+  req.body.serviceType = serviceType
   return next()
 }

@@ -341,7 +341,7 @@ Authorization: Bearer <owner-token>
 ```
 
 Expected: `200 OK` and status `cancelled`. Another customer's token receives
-`403 Forbidden`; a parcel that is no longer `booked` returns `409 Conflict`.
+`403 Forbidden`; a parcel that is no longer `booked` returns `400 Bad Request`.
 
 Advance parcel status as an agent:
 
@@ -355,7 +355,7 @@ Content-Type: application/json
 
 Expected: `200 OK` with the updated parcel. Status updates must advance one
 step at a time: `booked` → `in-transit` → `out-for-delivery` → `delivered`.
-Invalid transitions return `409 Conflict`.
+Invalid transitions return `400 Bad Request`.
 
 #### Authentication and middleware viva notes
 
@@ -380,26 +380,112 @@ does not claim Level 3.
 
 ## 8. Task 4: MongoDB and Mongoose
 
-Create three Mongoose models:
-- Customer
-- Hub
-- Parcel
+### MongoDB setup and seeding
 
-Requirements:
-- timestamps: true on all schemas.
-- Required, unique, enum, min/max and match validations.
-- Customer email lowercase and unique.
-- Customer password select: false.
-- Hub pincode must match six digits.
-- Parcel weight between 0.1 and 30.
-- Add compound index: { customerId: 1, createdAt: -1 }.
-- Seed at least three hubs, including one non-operational hub.
-- Validate hub existence and operational status before parcel booking.
-- Calculate charges on the server.
-- Generate unique tracking IDs.
-- Populate originHubId with name and city.
-- Sort customer parcels newest first.
-- Handle ValidationError, duplicate key code 11000 and CastError appropriately.
+Install/start MongoDB locally or provide a MongoDB connection string in
+`SwiftParcel/backend/.env`. The example configuration is
+[.env.example](./SwiftParcel/backend/.env.example). If `.env` does not exist,
+copy the example once, then set a private `JWT_SECRET` and the desired
+`MONGO_URI`:
+
+```powershell
+cd SwiftParcel\backend
+Copy-Item .env.example .env
+# Edit .env; do not overwrite an existing .env.
+npm run seed
+npm start
+```
+
+The seed command upserts three hubs by pincode, including Jaipur with
+`isOperational: false`; it can also create an agent if both
+`SEED_AGENT_EMAIL` and `SEED_AGENT_PASSWORD` are set. It is safe to rerun.
+The API connects to the configured `MONGO_URI` and creates the declared
+indexes before accepting requests. Startup fails with a clear error if MongoDB
+cannot be reached or the URI/secret is missing.
+
+In MongoDB Compass, connect to the same URI from `.env` (for the local example,
+`mongodb://127.0.0.1:27017`), open the `swiftparcel` database, and inspect
+`hubs`, `customers`, and `parcels`. After seeding, `hubs` contains three
+documents and at least one has `isOperational: false`. After booking a parcel,
+inspect its tracking ID, calculated charge, references, status, and timestamps
+in `parcels`. The `parcels` Indexes tab shows
+`customerId_1_createdAt_-1`.
+
+### Mongoose schemas and validation
+
+All three schemas use `{ timestamps: true }`, which adds `createdAt` and
+`updatedAt`.
+
+| Model | Important fields and rules |
+| --- | --- |
+| `Customer` | `name`, `email`, and `password` are required; email is trimmed, lowercased, and unique; password is hidden from normal queries with `select: false` and stored as a bcrypt hash; phone is a string; role is `customer`, `agent`, or `admin`, defaulting to `customer`. |
+| `Hub` | Required name, city, and six-digit string pincode; pincode is unique; `isOperational` is Boolean and defaults to `true`. |
+| `Parcel` | Unique required tracking ID; required Customer and Hub ObjectId references; required destination; weight from `0.1` to `30` kg; service type is `standard` or `express` (default `standard`); charge is at least zero; status is one of `booked`, `in-transit`, `out-for-delivery`, `delivered`, or `cancelled` (default `booked`). |
+
+`Parcel` has the compound index `{ customerId: 1, createdAt: -1 }`. The
+customer ID equality filter selects only that customer's records, while the
+descending `createdAt` key returns those records newest first without a
+separate in-memory sort.
+
+### Parcel database rules
+
+- Booking validates the parcel fields, confirms that `originHubId` is a valid
+  existing operational hub, and returns `400` if the hub is missing or
+  non-operational.
+- The API ignores a client-supplied `charge`. Standard charge is
+  `round(50 + 20 × weightKg)`; express charge is
+  `round((50 + 20 × weightKg) × 1.5)`. The server saves the calculated value
+  and returns `201 Created`.
+- Tracking IDs use `SP` followed by the millisecond timestamp and six random
+  digits. A unique MongoDB index prevents duplicate IDs.
+- `PATCH /api/v1/parcels/:id/cancel` permits only the owner to cancel a
+  `booked` parcel. A non-owner receives `403`; a parcel that is not booked
+  receives `400`.
+- `PATCH /api/v1/parcels/:id/status` uses the progression
+  `booked` → `in-transit` → `out-for-delivery` → `delivered`. The requested
+  status is accepted only when its index is exactly one greater than the
+  current status index; skipped, backward, and arbitrary transitions receive
+  `400`.
+- `GET /api/v1/parcels/my` filters on the authenticated user's ID, sorts by
+  `createdAt` descending, and populates `originHubId` with only the hub name
+  and city.
+
+Database errors return structured JSON without raw MongoDB details. A
+Mongoose `ValidationError` returns `400` and an `errors` array; a duplicate
+key error (`11000`) returns `409`; and an invalid ObjectId `CastError` returns
+`400`. For example:
+
+```json
+{
+  "success": false,
+  "message": "Validation failed.",
+  "errors": ["Path `weightKg` (0.05) is less than minimum allowed value (0.1)."]
+}
+```
+
+Import
+[the Postman collection](./SwiftParcel/backend/postman/SwiftParcel-Task3.postman_collection.json),
+set its agent variables to match the optional seed-agent credentials, and run
+the requests in order. It covers the operational and non-operational hubs,
+standard and express charges, generated tracking IDs, parcel listing,
+authorization, owner cancellation, invalid transitions, and error responses.
+
+### Mongoose viva notes
+
+- A **schema** defines a document's fields, types, defaults, validation rules,
+  and indexes; a **model** uses that schema to read and write a MongoDB
+  collection.
+- `customerId` and `originHubId` are ObjectId **references** to the Customer
+  and Hub collections. MongoDB stores the IDs rather than embedding duplicate
+  customer/hub documents in every parcel.
+- `.populate('originHubId', 'name city')` resolves the hub reference for the
+  API response and projects only its name and city.
+- The **compound index** speeds up the common customer-specific query and
+  newest-first ordering. `createdAt` is the second key because the query first
+  matches `customerId`.
+- Mongoose runs schema validators before saving. Validation failures expose a
+  list of safe validation messages; duplicate-key and invalid-ID errors are
+  mapped separately to `409` and `400`.
 
 ## 9. Task 5: Caching and Event-Driven Processing
 

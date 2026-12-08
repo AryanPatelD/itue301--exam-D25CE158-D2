@@ -1,9 +1,11 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import mongoose from 'mongoose'
 import Hub from '../models/Hub.js'
 import Parcel from '../models/Parcel.js'
 import asyncHandler from '../utils/asyncHandler.js'
 import httpError from '../utils/httpError.js'
+
+const FLOW = ['booked', 'in-transit', 'out-for-delivery', 'delivered']
 
 function validateParcelId(id) {
   if (!mongoose.isValidObjectId(id)) {
@@ -23,7 +25,7 @@ export const createParcel = asyncHandler(async (req, res) => {
 
   const originHub = await Hub.findById(originHubId)
   if (!originHub) {
-    throw httpError(404, 'Origin hub not found.')
+    throw httpError(400, 'Origin hub does not exist.')
   }
   if (!originHub.isOperational) {
     throw httpError(400, 'The selected origin hub is not operational.')
@@ -35,7 +37,7 @@ export const createParcel = asyncHandler(async (req, res) => {
   )
 
   const parcel = await Parcel.create({
-    trackingId: `SP-${randomUUID().toUpperCase()}`,
+    trackingId: `SP${Date.now()}${randomInt(100000, 1000000)}`,
     customerId: req.user.id,
     originHubId,
     destinationCity,
@@ -73,7 +75,7 @@ export const cancelParcel = asyncHandler(async (req, res) => {
     throw httpError(403, 'You can only cancel your own parcels.')
   }
   if (parcel.status !== 'booked') {
-    throw httpError(409, 'Only booked parcels can be cancelled.')
+    throw httpError(400, 'Only booked parcels can be cancelled.')
   }
 
   parcel.status = 'cancelled'
@@ -88,37 +90,19 @@ export const cancelParcel = asyncHandler(async (req, res) => {
 
 export const updateParcelStatus = asyncHandler(async (req, res) => {
   validateParcelId(req.params.id)
-  const validStatuses = [
-    'booked',
-    'in-transit',
-    'out-for-delivery',
-    'delivered',
-    'cancelled'
-  ]
-  if (!validStatuses.includes(req.body?.status)) {
-    throw httpError(400, 'A valid parcel status is required.')
-  }
-
-  const nextStatusByCurrentStatus = {
-    booked: 'in-transit',
-    'in-transit': 'out-for-delivery',
-    'out-for-delivery': 'delivered'
-  }
   const parcel = await Parcel.findById(req.params.id)
 
   if (!parcel) {
     throw httpError(404, 'Parcel not found.')
   }
 
-  const nextStatus = nextStatusByCurrentStatus[parcel.status]
-  if (req.body?.status !== nextStatus) {
-    throw httpError(
-      409,
-      `Parcel status must advance to ${nextStatus ?? 'no further status'}.`
-    )
+  const currentIndex = FLOW.indexOf(parcel.status)
+  const newIndex = FLOW.indexOf(req.body?.status)
+  if (currentIndex < 0 || newIndex !== currentIndex + 1) {
+    throw httpError(400, 'Parcel status must advance exactly one step.')
   }
 
-  parcel.status = nextStatus
+  parcel.status = FLOW[newIndex]
   await parcel.save()
   await parcel.populate('originHubId', 'name city')
 
